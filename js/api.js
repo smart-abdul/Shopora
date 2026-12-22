@@ -59,6 +59,15 @@ const API = {
   },
 
   async resolveVariantId(productId) {
+    const uuidRegex =
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+    if (!uuidRegex.test(String(productId))) {
+      throw new Error(
+        "Starter catalog items cannot be checked out against the database. Add active rows to products and product_variants in Supabase first."
+      );
+    }
+
     const { data, error } = await supabaseClient
       .from("product_variants")
       .select("id")
@@ -67,7 +76,10 @@ const API = {
       .limit(1);
 
     if (error) throw error;
-    return data && data[0] ? data[0].id : productId;
+    if (!data || !data[0]) {
+      throw new Error("No active variant found for this product.");
+    }
+    return data[0].id;
   },
 
   async syncCartToDatabase(userId, cartItems) {
@@ -140,7 +152,14 @@ const API = {
       throw new Error("Please sign in before completing checkout.");
     }
 
-    await this.syncCartToDatabase(user.id, cartItems);
+    const resolvedItems =
+      Array.isArray(cartItems) && cartItems.length > 0
+        ? cartItems
+        : typeof state !== "undefined" && Array.isArray(state.cart)
+          ? state.cart
+          : [];
+
+    await this.syncCartToDatabase(user.id, resolvedItems);
 
     const idempotencyKey =
       typeof crypto !== "undefined" && crypto.randomUUID
