@@ -1,0 +1,265 @@
+const state = {
+  products: [],
+  cart: [],
+  currency: "USD",
+  search: "",
+  user: null,
+  isSignUp: false,
+};
+
+const els = {
+  grid: document.getElementById("products-grid"),
+  statusBanner: document.getElementById("status-banner"),
+  searchInput: document.getElementById("search-input"),
+  currencySelect: document.getElementById("currency-select"),
+  cartBtn: document.getElementById("cart-btn"),
+  cartCount: document.getElementById("cart-count"),
+  cartModal: document.getElementById("cart-modal"),
+  closeCartBtn: document.getElementById("close-cart-btn"),
+  cartItems: document.getElementById("cart-items"),
+  cartTotal: document.getElementById("cart-total"),
+  shippingInput: document.getElementById("shipping-address-input"),
+  checkoutBtn: document.getElementById("checkout-btn"),
+  checkoutFeedback: document.getElementById("checkout-feedback"),
+  authBtn: document.getElementById("auth-btn"),
+  userBadge: document.getElementById("user-badge"),
+  authModal: document.getElementById("auth-modal"),
+  closeAuthBtn: document.getElementById("close-auth-btn"),
+  authForm: document.getElementById("auth-form"),
+  authTitle: document.getElementById("auth-title"),
+  authEmail: document.getElementById("auth-email"),
+  authPassword: document.getElementById("auth-password"),
+  toggleAuthMode: document.getElementById("toggle-auth-mode"),
+  signOutBtn: document.getElementById("sign-out-btn"),
+  authFeedback: document.getElementById("auth-feedback"),
+};
+
+function formatPrice(amountUsd) {
+  const cfg = CURRENCY_RATES[state.currency] || CURRENCY_RATES.USD;
+  const converted = (Number(amountUsd) || 0) * cfg.rate;
+  return `${cfg.symbol}${converted.toLocaleString(undefined, {
+    minimumFractionDigits: state.currency === "NGN" ? 0 : 2,
+    maximumFractionDigits: state.currency === "NGN" ? 0 : 2,
+  })}`;
+}
+
+function updateAuthUI() {
+  if (state.user) {
+    els.authBtn.textContent = "Account";
+    els.userBadge.textContent = `Signed in: ${state.user.email}`;
+    els.signOutBtn.classList.remove("hidden");
+  } else {
+    els.authBtn.textContent = "Sign In";
+    els.userBadge.textContent = "Guest session";
+    els.signOutBtn.classList.add("hidden");
+  }
+}
+
+function renderProducts() {
+  const query = state.search.trim().toLowerCase();
+  const filtered = state.products.filter(
+    (p) =>
+      p.name.toLowerCase().includes(query) ||
+      (p.description && p.description.toLowerCase().includes(query)) ||
+      (p.vendor_id && String(p.vendor_id).toLowerCase().includes(query))
+  );
+
+  if (filtered.length === 0) {
+    els.grid.innerHTML = `<p class="col-span-full text-center text-slate-500 py-12">No matching products found.</p>`;
+    return;
+  }
+
+  els.grid.innerHTML = filtered
+    .map(
+      (product) => `
+      <article class="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-sm flex flex-col">
+        <img src="${product.image_url}" alt="${product.name}" class="h-44 w-full object-cover bg-slate-100" />
+        <div class="p-4 flex-1 flex flex-col justify-between gap-4">
+          <div>
+            <div class="flex items-center justify-between gap-2 text-xs text-slate-500 mb-1">
+              <span class="truncate">Seller: ${product.vendor_id || "Verified"}</span>
+              <span>${product.category}</span>
+            </div>
+            <h2 class="font-semibold text-base text-slate-900">${product.name}</h2>
+            <p class="text-xs text-slate-600 mt-1 line-clamp-2">${product.description || ""}</p>
+          </div>
+          <div class="flex items-center justify-between pt-2 border-t border-slate-100">
+            <span class="font-bold text-base text-slate-900">${formatPrice(product.price_usd)}</span>
+            <button
+              type="button"
+              data-add-id="${product.id}"
+              class="rounded-lg bg-indigo-600 text-white px-3 py-1.5 text-xs font-semibold hover:bg-indigo-700"
+            >
+              Add to Cart
+            </button>
+          </div>
+        </div>
+      </article>
+    `
+    )
+    .join("");
+}
+
+function renderCart() {
+  const totalQty = state.cart.reduce((sum, item) => sum + item.qty, 0);
+  els.cartCount.textContent = totalQty;
+
+  if (state.cart.length === 0) {
+    els.cartItems.innerHTML = `<p class="text-sm text-slate-500 text-center py-6">Your cart is empty.</p>`;
+    els.cartTotal.textContent = formatPrice(0);
+    return;
+  }
+
+  els.cartItems.innerHTML = state.cart
+    .map(
+      (item) => `
+      <div class="flex items-center justify-between gap-3 border border-slate-200 rounded-lg p-3">
+        <div>
+          <p class="text-sm font-semibold">${item.name}</p>
+          <p class="text-xs text-slate-500">${formatPrice(item.price_usd)} &times; ${item.qty}</p>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <button type="button" data-dec-id="${item.id}" class="px-2 py-0.5 rounded border text-sm">-</button>
+          <button type="button" data-inc-id="${item.id}" class="px-2 py-0.5 rounded border text-sm">+</button>
+        </div>
+      </div>
+    `
+    )
+    .join("");
+
+  const subtotalUsd = state.cart.reduce((sum, item) => sum + item.price_usd * item.qty, 0);
+  els.cartTotal.textContent = formatPrice(subtotalUsd);
+}
+
+function addToCart(productId) {
+  const product = state.products.find((p) => String(p.id) === String(productId));
+  if (!product) return;
+  const existing = state.cart.find((i) => String(i.id) === String(productId));
+  if (existing) {
+    existing.qty += 1;
+  } else {
+    state.cart.push({ ...product, qty: 1 });
+  }
+  renderCart();
+}
+
+function bindEvents() {
+  els.searchInput?.addEventListener("input", (e) => {
+    state.search = e.target.value;
+    renderProducts();
+  });
+
+  els.currencySelect.addEventListener("change", (e) => {
+    state.currency = e.target.value;
+    renderProducts();
+    renderCart();
+  });
+
+  els.grid.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-add-id]");
+    if (btn) addToCart(btn.getAttribute("data-add-id"));
+  });
+
+  els.cartBtn.addEventListener("click", () => {
+    els.checkoutFeedback.textContent = "";
+    renderCart();
+    els.cartModal.classList.remove("hidden");
+    els.cartModal.classList.add("flex");
+  });
+
+  els.closeCartBtn.addEventListener("click", () => {
+    els.cartModal.classList.add("hidden");
+    els.cartModal.classList.remove("flex");
+  });
+
+  els.cartItems.addEventListener("click", (e) => {
+    const incId = e.target.getAttribute("data-inc-id");
+    const decId = e.target.getAttribute("data-dec-id");
+    const targetId = incId || decId;
+    if (!targetId) return;
+    const item = state.cart.find((i) => String(i.id) === String(targetId));
+    if (!item) return;
+    if (incId) item.qty += 1;
+    if (decId) item.qty -= 1;
+    state.cart = state.cart.filter((i) => i.qty > 0);
+    renderCart();
+  });
+
+  els.checkoutBtn.addEventListener("click", async () => {
+    if (state.cart.length === 0) {
+      els.checkoutFeedback.textContent = "Add at least one item first.";
+      return;
+    }
+    els.checkoutBtn.disabled = true;
+    els.checkoutFeedback.textContent = "Processing order...";
+    try {
+      const result = await API.checkoutAtomic(state.currency, els.shippingInput.value.trim());
+      state.cart = [];
+      renderCart();
+      els.checkoutFeedback.textContent = `Order confirmed (${result?.order_id || "submitted"}).`;
+    } catch (err) {
+      els.checkoutFeedback.textContent = err.message || "Checkout failed.";
+    } finally {
+      els.checkoutBtn.disabled = false;
+    }
+  });
+
+  els.authBtn.addEventListener("click", () => {
+    els.authFeedback.textContent = "";
+    els.authModal.classList.remove("hidden");
+    els.authModal.classList.add("flex");
+  });
+
+  els.closeAuthBtn.addEventListener("click", () => {
+    els.authModal.classList.add("hidden");
+    els.authModal.classList.remove("flex");
+  });
+
+  els.toggleAuthMode.addEventListener("click", () => {
+    state.isSignUp = !state.isSignUp;
+    els.authTitle.textContent = state.isSignUp ? "Create SHOPORA Account" : "Sign In to SHOPORA";
+    els.toggleAuthMode.textContent = state.isSignUp ? "Already have an account? Sign in" : "Need an account? Sign up";
+  });
+
+  els.authForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    els.authFeedback.textContent = "Authenticating...";
+    try {
+      state.user = state.isSignUp
+        ? await API.signUp(els.authEmail.value, els.authPassword.value)
+        : await API.signIn(els.authEmail.value, els.authPassword.value);
+      updateAuthUI();
+      els.authFeedback.textContent = "Success!";
+      setTimeout(() => {
+        els.authModal.classList.add("hidden");
+        els.authModal.classList.remove("flex");
+      }, 500);
+    } catch (err) {
+      els.authFeedback.textContent = err.message || "Authentication failed.";
+    }
+  });
+
+  els.signOutBtn.addEventListener("click", async () => {
+    await API.signOut();
+    state.user = null;
+    updateAuthUI();
+    els.authFeedback.textContent = "Signed out.";
+  });
+}
+
+async function init() {
+  bindEvents();
+  state.user = await API.getCurrentUser();
+  updateAuthUI();
+
+  const { items, live } = await API.fetchProducts();
+  state.products = items;
+  els.statusBanner.textContent = live
+    ? `Connected to Mini-Schema (${items.length} active products)`
+    : "Showing starter catalog (add active rows to Supabase products for live data)";
+
+  renderProducts();
+  renderCart();
+}
+
+init();
