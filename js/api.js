@@ -41,6 +41,9 @@ const API = {
     if (!supabaseClient) throw new Error("Supabase not configured in js/config.js");
     const { data, error } = await supabaseClient.auth.signUp({ email, password });
     if (error) throw error;
+    if (!data.session) {
+      throw new Error("Account created! Check your email to confirm before signing in.");
+    }
     return data.user;
   },
 
@@ -55,7 +58,78 @@ const API = {
     return data?.user || null;
   },
 
-  async checkoutAtomic(currency = "USD", shippingAddressText = "") {
+  async resolveVariantId(productId) {
+    const { data, error } = await supabaseClient
+      .from("product_variants")
+      .select("id")
+      .eq("product_id", productId)
+      .eq("is_active", true)
+      .limit(1);
+
+    if (error) throw error;
+    return data && data[0] ? data[0].id : productId;
+  },
+
+  async syncCartToDatabase(userId, cartItems) {
+    if (!Array.isArray(cartItems) || cartItems.length === 0) {
+      throw new Error("Your cart is empty.");
+    }
+
+    // 1. Get or create the customer's cart row
+    let { data: existingCart, error: cartFetchErr } = await supabaseClient
+      .from("carts")
+      .select("id")
+      .eq("user_id", userId)
+      .limit(1)
+      .maybeSingle();
+
+    if (cartFetchErr) throw cartFetchErr;
+
+    let cartId = existingCart?.id;
+    if (!cartId) {
+      const { data: createdCart, error: cartInsertErr } = await supabaseClient
+        .from("carts")
+        .insert({ user_id: userId, updated_at: new Date().toISOString() })
+        .select("id")
+        .single();
+
+      if (cartInsertErr) throw cartInsertErr;
+      cartId = createdCart.id;
+    } else {
+      await supabaseClient
+        .from("carts")
+        .update({ updated_at: new Date().toISOString() })
+        .eq("id", cartId);
+    }
+
+    // 2. Replace existing items in this cart so quantities match the UI
+    const { error: deleteErr } = await supabaseClient
+      .from("cart_items")
+      .delete()
+      .eq("cart_id", cartId);
+
+    if (deleteErr) throw deleteErr;
+
+    // 3. Resolve variant_id for each item and insert into cart_items
+    const rowsToInsert = [];
+    for (const item of cartItems) {
+      const variantId = item.variant_id || (await this.resolveVariantId(item.id));
+      rowsToInsert.push({
+        cart_id: cartId,
+        variant_id: variantId,
+        quantity: Number(item.qty) || 1,
+      });
+    }
+
+    const { error: insertItemsErr } = await supabaseClient
+      .from("cart_items")
+      .insert(rowsToInsert);
+
+    if (insertItemsErr) throw insertItemsErr;
+    return cartId;
+  },
+
+  async checkoutAtomic(cartItems, currency = "USD", shippingAddressText = "") {
     if (!supabaseClient) {
       await new Promise((r) => setTimeout(r, 500));
       return { order_id: `DEMO-${Date.now().toString().slice(-6)}`, demo: true };
@@ -65,6 +139,8 @@ const API = {
     if (!user) {
       throw new Error("Please sign in before completing checkout.");
     }
+
+    await this.syncCartToDatabase(user.id, cartItems);
 
     const idempotencyKey =
       typeof crypto !== "undefined" && crypto.randomUUID
