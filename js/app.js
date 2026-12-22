@@ -191,12 +191,20 @@ function bindEvents() {
       return;
     }
     els.checkoutBtn.disabled = true;
-    els.checkoutFeedback.textContent = "Processing order...";
+    els.checkoutFeedback.textContent = "Syncing cart and processing order...";
     try {
-      const result = await API.checkoutAtomic(state.currency, els.shippingInput.value.trim());
+      const result = await API.checkoutAtomic(
+        state.cart,
+        state.currency,
+        els.shippingInput.value.trim()
+      );
       state.cart = [];
       renderCart();
-      els.checkoutFeedback.textContent = `Order confirmed (${result?.order_id || "submitted"}).`;
+      const orderRef =
+        typeof result === "object" && result !== null
+          ? result.order_id || result.id || "submitted"
+          : result || "submitted";
+      els.checkoutFeedback.textContent = `Order confirmed (${orderRef}).`;
     } catch (err) {
       els.checkoutFeedback.textContent = err.message || "Checkout failed.";
     } finally {
