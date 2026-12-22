@@ -226,7 +226,9 @@ function bindEvents() {
   els.toggleAuthMode.addEventListener("click", () => {
     state.isSignUp = !state.isSignUp;
     els.authTitle.textContent = state.isSignUp ? "Create SHOPORA Account" : "Sign In to SHOPORA";
-    els.toggleAuthMode.textContent = state.isSignUp ? "Already have an account? Sign in" : "Need an account? Sign up";
+    els.toggleAuthMode.textContent = state.isSignUp
+      ? "Already have an account? Sign in"
+      : "Need an account? Sign up";
   });
 
   els.authForm.addEventListener("submit", async (e) => {
