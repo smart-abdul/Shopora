@@ -1,7 +1,34 @@
-/* Custom overrides complementing Tailwind CSS */
-.line-clamp-2 {
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
+/* SHOPORA custom stylesheet — complements Tailwind CSS */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  max-width: 100%;
+  overflow-x: hidden;
+  -webkit-tap-highlight-color: transparent;
+}
+
+#products-grid img {
+  display: block;
+  max-width: 100%;
+  object-fit: cover;
+}
+
+/* Keep modal content comfortably scrollable on short mobile screens */
+#cart-modal > div,
+#auth-modal > div {
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
+}
+
+/* Accessible focus outlines for keyboard and mobile navigation */
+button:focus-visible,
+input:focus-visible,
+select:focus-visible {
+  outline: 2px solid #4f46e5;
+  outline-offset: 2px;
 }
