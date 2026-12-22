@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SHOPORA — Multi-Vendor Marketplace</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="css/styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen flex flex-col">
+  <!-- Top Bar -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+      <a href="#" class="text-xl font-extrabold tracking-tight text-indigo-600">SHOPORA</a>
+
+      <div class="flex-1 max-w-md hidden sm:block">
+        <input
+          id="search-input"
+          type="search"
+          placeholder="Search products or sellers..."
+          class="w-full rounded-lg border border-slate-300 px-3.5 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+        />
+      </div>
+
+      <div class="flex items-center gap-3">
+        <select
+          id="currency-select"
+          aria-label="Currency"
+          class="rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm bg-white"
+        >
+          <option value="USD">USD ($)</option>
+          <option value="NGN">NGN (₦)</option>
+          <option value="EUR">EUR (€)</option>
+          <option value="GBP">GBP (£)</option>
+        </select>
+
+        <button
+          id="auth-btn"
+          type="button"
+          class="rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium hover:bg-slate-100"
+        >
+          Sign In
+        </button>
+
+        <button
+          id="cart-btn"
+          type="button"
+          class="relative rounded-lg bg-indigo-600 text-white px-3.5 py-1.5 text-sm font-medium hover:bg-indigo-700"
+        >
+          Cart (<span id="cart-count">0</span>)
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-8">
+    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
+      <div>
+        <h1 class="text-2xl font-bold tracking-tight">Marketplace Catalog</h1>
+        <p id="status-banner" class="text-sm text-slate-500 mt-1">Loading products...</p>
+      </div>
+      <div id="user-badge" class="text-xs text-slate-600 bg-slate-100 px-3 py-1.5 rounded-full self-start sm:self-auto">
+        Guest session
+      </div>
+    </div>
+
+    <div id="products-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6"></div>
+  </main>
+
+  <!-- Cart Drawer / Modal -->
+  <div id="cart-modal" class="fixed inset-0 bg-black/50 hidden items-center justify-center p-4 z-50">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-xl max-h-[90vh] flex flex-col">
+      <div class="flex items-center justify-between border-b pb-3">
+        <h2 class="text-lg font-bold">Your Cart</h2>
+        <button id="close-cart-btn" type="button" class="text-slate-500 hover:text-slate-800 text-xl leading-none">&times;</button>
+      </div>
+
+      <div id="cart-items" class="py-4 space-y-3 overflow-y-auto flex-1"></div>
+
+      <div class="border-t pt-4 space-y-3">
+        <div class="space-y-2">
+          <label for="shipping-city" class="block text-xs font-medium text-slate-600">Shipping Address (City / Line 1)</label>
+          <input
+            id="shipping-address-input"
+            type="text"
+            placeholder="e.g., 14 Ahmadu Bello Way, Sabon Gari"
+            class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+          />
+        </div>
+
+        <div class="flex items-center justify-between font-bold text-base">
+          <span>Total</span>
+          <span id="cart-total">$0.00</span>
+        </div>
+
+        <button
+          id="checkout-btn"
+          type="button"
+          class="w-full rounded-lg bg-indigo-600 text-white py-2.5 text-sm font-semibold hover:bg-indigo-700 disabled:opacity-50"
+        >
+          Complete Checkout
+        </button>
+        <p id="checkout-feedback" class="text-xs text-center text-slate-600 min-h-[1rem]"></p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Auth Modal -->
+  <div id="auth-modal" class="fixed inset-0 bg-black/50 hidden items-center justify-center p-4 z-50">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl space-y-4">
+      <div class="flex items-center justify-between border-b pb-3">
+        <h2 id="auth-title" class="text-lg font-bold">Sign In to SHOPORA</h2>
+        <button id="close-auth-btn" type="button" class="text-slate-500 hover:text-slate-800 text-xl leading-none">&times;</button>
+      </div>
+
+      <form id="auth-form" class="space-y-3">
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">Email</label>
+          <input id="auth-email" type="email" required class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">Password</label>
+          <input id="auth-password" type="password" required class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+        </div>
+        <button
+          type="submit"
+          class="w-full rounded-lg bg-indigo-600 text-white py-2 text-sm font-semibold hover:bg-indigo-700"
+        >
+          Continue
+        </button>
+      </form>
+
+      <div class="flex items-center justify-between text-xs text-slate-600 pt-1">
+        <button id="toggle-auth-mode" type="button" class="text-indigo-600 hover:underline">
+          Need an account? Sign up
+        </button>
+        <button id="sign-out-btn" type="button" class="text-rose-600 hover:underline hidden">
+          Sign out
+        </button>
+      </div>
+      <p id="auth-feedback" class="text-xs text-slate-600"></p>
+    </div>
+  </div>
+
+  <footer class="bg-white border-t border-slate-200 py-4 text-center text-xs text-slate-500">
+    SHOPORA Multi-Vendor Storefront
+  </footer>
+
+  <script src="js/config.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
