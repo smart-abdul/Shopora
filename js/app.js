@@ -1,3 +1,5 @@
+const CART_STORAGE_KEY = "shopora_cart_v1";
+
 const state = {
   products: [],
   cart: [],
@@ -43,9 +45,29 @@ function escapeHtml(value) {
     .replace(/'/g, "&#39;");
 }
 
+function loadCartFromStorage() {
+  try {
+    const raw = localStorage.getItem(CART_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveCartToStorage() {
+  try {
+    localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(state.cart));
+  } catch {
+    // Ignore storage quota errors in restricted browsers
+  }
+}
+
 function formatPrice(amountUsd) {
-  const cfg = CURRENCY_RATES[state.currency] || CURRENCY_RATES.USD;
-  const converted = (Number(amountUsd) || 0) * cfg.rate;
+  const rates = typeof CURRENCY_RATES !== "undefined" ? CURRENCY_RATES : { USD: { symbol: "$", rate: 1 } };
+  const cfg = rates[state.currency] || rates.USD || { symbol: "$", rate: 1 };
+  const converted = (Number(amountUsd) || 0) * (Number(cfg.rate) || 1);
   return `${cfg.symbol}${converted.toLocaleString(undefined, {
     minimumFractionDigits: state.currency === "NGN" ? 0 : 2,
     maximumFractionDigits: state.currency === "NGN" ? 0 : 2,
@@ -152,6 +174,7 @@ function addToCart(productId) {
   } else {
     state.cart.push({ ...product, qty: 1 });
   }
+  saveCartToStorage();
   renderCart();
 }
 
@@ -196,6 +219,7 @@ function bindEvents() {
     if (incId) item.qty += 1;
     if (decId) item.qty -= 1;
     state.cart = state.cart.filter((i) => i.qty > 0);
+    saveCartToStorage();
     renderCart();
   });
 
@@ -213,6 +237,7 @@ function bindEvents() {
         els.shippingInput ? els.shippingInput.value.trim() : ""
       );
       state.cart = [];
+      saveCartToStorage();
       renderCart();
       const orderRef =
         typeof result === "object" && result !== null
@@ -274,20 +299,22 @@ function bindEvents() {
 }
 
 async function init() {
+  state.cart = loadCartFromStorage();
   bindEvents();
+  renderCart();
+
   state.user = await API.getCurrentUser();
   updateAuthUI();
 
-    const { items, live, reason } = await API.fetchProducts();
+  const { items, live, reason } = await API.fetchProducts();
   state.products = items;
   if (els.statusBanner) {
     els.statusBanner.textContent = live
       ? `Connected to Mini-Schema (${items.length} active products)`
-      : `Starter catalog active — reason: ${reason || "unknown"}`;
+      : `Starter catalog active (${reason || "add active rows to Supabase products"})`;
   }
 
   renderProducts();
-  renderCart();
 }
 
 init();
