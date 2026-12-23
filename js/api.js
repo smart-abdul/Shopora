@@ -1,7 +1,7 @@
 const API = {
-  async fetchProducts() {
+   async fetchProducts() {
     if (!supabaseClient) {
-      return { items: FALLBACK_PRODUCTS, live: false };
+      return { items: FALLBACK_PRODUCTS, live: false, reason: "supabaseClient is not initialized (check js/config.js)" };
     }
 
     const { data, error } = await supabaseClient
@@ -10,9 +10,13 @@ const API = {
       .eq("is_active", true)
       .order("created_at", { ascending: false });
 
-    if (error || !data || data.length === 0) {
-      console.warn("Supabase products query failed or returned 0 rows; using fallback catalog.", error);
-      return { items: FALLBACK_PRODUCTS, live: false };
+    if (error) {
+      console.warn("Supabase products query failed:", error);
+      return { items: FALLBACK_PRODUCTS, live: false, reason: error.message };
+    }
+
+    if (!data || data.length === 0) {
+      return { items: FALLBACK_PRODUCTS, live: false, reason: "Query succeeded but returned 0 active rows" };
     }
 
     const items = data.map((row) => ({
@@ -27,7 +31,7 @@ const API = {
       description: row.description || "",
     }));
 
-    return { items, live: true };
+    return { items, live: true, reason: null };
   },
 
   async signIn(email, password) {
