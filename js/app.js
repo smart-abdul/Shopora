@@ -278,12 +278,12 @@ async function init() {
   state.user = await API.getCurrentUser();
   updateAuthUI();
 
-  const { items, live } = await API.fetchProducts();
+    const { items, live, reason } = await API.fetchProducts();
   state.products = items;
   if (els.statusBanner) {
     els.statusBanner.textContent = live
       ? `Connected to Mini-Schema (${items.length} active products)`
-      : "Showing starter catalog (add active rows to Supabase products for live data)";
+      : `Starter catalog active — reason: ${reason || "unknown"}`;
   }
 
   renderProducts();
