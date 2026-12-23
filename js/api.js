@@ -1,35 +1,42 @@
 const API = {
-   async fetchProducts() {
-    if (!supabaseClient) {
-      return { items: FALLBACK_PRODUCTS, live: false, reason: "supabaseClient is not initialized (check js/config.js)" };
+  async fetchProducts() {
+    const fallback = typeof FALLBACK_PRODUCTS !== "undefined" ? FALLBACK_PRODUCTS : [];
+    if (typeof supabaseClient === "undefined" || !supabaseClient) {
+      return { items: fallback, live: false, reason: "supabaseClient missing in js/config.js" };
     }
 
     const { data, error } = await supabaseClient
       .from("products")
-      .select("id, seller_id, category_id, name, slug, description, currency, base_price, is_active, created_at")
+      .select("*")
       .eq("is_active", true)
       .order("created_at", { ascending: false });
 
     if (error) {
       console.warn("Supabase products query failed:", error);
-      return { items: FALLBACK_PRODUCTS, live: false, reason: error.message };
+      return { items: fallback, live: false, reason: error.message || "Query error" };
     }
 
-    if (!data || data.length === 0) {
-      return { items: FALLBACK_PRODUCTS, live: false, reason: "Query succeeded but returned 0 active rows" };
+    if (!Array.isArray(data) || data.length === 0) {
+      return { items: fallback, live: false, reason: "No active rows in public.products" };
     }
 
-    const items = data.map((row) => ({
-      id: row.id,
-      name: row.name,
-      category: row.category_id || "General",
-      vendor_id: row.seller_id,
-      price_usd: Number(row.base_price) || 0,
-      currency: row.currency || "USD",
-      stock: 10,
-      image_url: `https://placehold.co/400x300/e0e7ff/3730a3?text=${encodeURIComponent(row.name)}`,
-      description: row.description || "",
-    }));
+    const items = data.map((row) => {
+      const name = row.name || row.title || "Untitled Product";
+      const priceUsd = Number(row.base_price ?? row.price ?? row.price_usd ?? 0) || 0;
+      return {
+        id: row.id,
+        name,
+        category: row.category || row.category_id || "General",
+        vendor_id: row.seller_id || row.vendor_id || "Shopora Official Store",
+        price_usd: priceUsd,
+        currency: row.currency || "USD",
+        stock: Number(row.stock ?? row.stock_qty ?? 10) || 10,
+        image_url:
+          row.image_url ||
+          `https://placehold.co/400x300/e0e7ff/3730a3?text=${encodeURIComponent(name)}`,
+        description: row.description || "",
+      };
+    });
 
     return { items, live: true, reason: null };
   },
@@ -91,7 +98,6 @@ const API = {
       throw new Error("Your cart is empty.");
     }
 
-    // 1. Get or create the customer's cart row
     let { data: existingCart, error: cartFetchErr } = await supabaseClient
       .from("carts")
       .select("id")
@@ -112,13 +118,13 @@ const API = {
       if (cartInsertErr) throw cartInsertErr;
       cartId = createdCart.id;
     } else {
-      await supabaseClient
+      const { error: cartUpdateErr } = await supabaseClient
         .from("carts")
         .update({ updated_at: new Date().toISOString() })
         .eq("id", cartId);
+      if (cartUpdateErr) throw cartUpdateErr;
     }
 
-    // 2. Replace existing items in this cart so quantities match the UI
     const { error: deleteErr } = await supabaseClient
       .from("cart_items")
       .delete()
@@ -126,7 +132,6 @@ const API = {
 
     if (deleteErr) throw deleteErr;
 
-    // 3. Resolve variant_id for each item and insert into cart_items
     const rowsToInsert = [];
     for (const item of cartItems) {
       const variantId = item.variant_id || (await this.resolveVariantId(item.id));
